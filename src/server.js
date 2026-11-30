@@ -46,7 +46,13 @@ const allowedOrigins = [
     "https://jcs.thotarushitha22.workers.dev",
     "https://jcs-admin.thotarushitha22.workers.dev",
     "https://jcs-logistics.thotarushitha22.workers.dev",
-    "https://jcs-delivery.thotarushitha22.workers.dev"
+    "https://jcs-delivery.thotarushitha22.workers.dev",
+    
+    // --- YOUR AWS S3 URLS ---
+    "http://jcs-user-frontend-20261127060319675400000004.s3-website-us-east-1.amazonaws.com",
+    "http://jcs-admin-frontend-20261127060319675400000002.s3-website-us-east-1.amazonaws.com",
+    "http://jcs-delivery-frontend-20261127060319675400000001.s3-website-us-east-1.amazonaws.com",
+    "http://jcs-warehouse-frontend-20261127060319675400000003.s3-website-us-east-1.amazonaws.com"
 ];
 
 app.use(
