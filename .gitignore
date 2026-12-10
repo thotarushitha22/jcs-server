@@ -1,3 +1,4 @@
 node_modules
 .env
 .idea/
+monitoring/metrics_token.txt
