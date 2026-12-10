@@ -1,5 +1,7 @@
 const express = require("express");
 const cors = require("cors");
+const crypto = require("crypto");
+const client = require("prom-client");
 require("dotenv").config();
 
 // ===============================
@@ -74,6 +76,55 @@ app.use(express.json({ limit: "50mb" }));
 app.use(express.urlencoded({ limit: "50mb", extended: true }));
 
 // ===============================
+// METRICS (Prometheus / Grafana)
+// ===============================
+client.collectDefaultMetrics(); // CPU, memory, event loop lag, GC
+
+const httpDuration = new client.Histogram({
+    name: "http_request_duration_seconds",
+    help: "HTTP request duration in seconds",
+    labelNames: ["method", "route", "status_code"],
+    buckets: [0.05, 0.1, 0.3, 0.5, 1, 2, 5],
+});
+
+// Measure every request (except the metrics scrape itself)
+app.use((req, res, next) => {
+    if (req.path === "/metrics") return next();
+    const end = httpDuration.startTimer();
+    res.on("finish", () => {
+        // Use the route pattern (e.g. /api/orders/:id) so labels stay small
+        const route = req.route ? req.baseUrl + req.route.path : "unmatched";
+        end({ method: req.method, route, status_code: res.statusCode });
+    });
+    next();
+});
+
+// Protect /metrics with a bearer token (set METRICS_TOKEN in .env and on Render)
+const requireMetricsToken = (req, res, next) => {
+    const expected = process.env.METRICS_TOKEN;
+    if (!expected) {
+        return res.status(403).json({ success: false, message: "Metrics are disabled: METRICS_TOKEN is not set." });
+    }
+    const header = req.get("authorization") || "";
+    const provided = header.startsWith("Bearer ") ? header.slice(7) : "";
+    const a = Buffer.from(provided);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return res.status(401).json({ success: false, message: "Unauthorized" });
+    }
+    next();
+};
+
+app.get("/metrics", requireMetricsToken, async (req, res) => {
+    try {
+        res.set("Content-Type", client.register.contentType);
+        res.end(await client.register.metrics());
+    } catch (err) {
+        res.status(500).end(String(err));
+    }
+});
+
+// ===============================
 // API ROUTES
 // ===============================
 app.use("/api/auth", authRoutes);
@@ -140,16 +191,16 @@ app.listen(PORT, async () => {
     console.log(`Server running on port ${PORT}`);
     console.log(`API:     http://localhost:${PORT}/api`);
     console.log(`Payment: http://localhost:${PORT}/api/payment`);
+    console.log(`Metrics: http://localhost:${PORT}/metrics (token required)`);
     console.log("========================================");
 
     try {
         await sequelize.authenticate();
         console.log("PostgreSQL connected successfully to Neon!");
 
-        // ✅ FIXED: Removed { alter: true } to prevent Sequelize from generating broken ENUM conversion SQL
+        // Removed { alter: true } to prevent Sequelize from generating broken ENUM conversion SQL
         await sequelize.sync();
         console.log("Database schema verified: constraints, roles, and tables resolved.");
-
     } catch (error) {
         console.error("Database connection failed:", error);
     }
